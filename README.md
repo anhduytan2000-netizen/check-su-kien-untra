@@ -9,4 +9,4 @@ Công cụ PowerShell siêu nhẹ chạy trực tiếp trên bộ nhớ (`irm | 
 Mở **PowerShell** với quyền **Administrator** và dán lệnh sau:
 
 ```powershell
-irm "[https://raw.githubusercontent.com/anhduytan2000-netizen/check-su-kien-untra/main/code](https://raw.githubusercontent.com/anhduytan2000-netizen/check-su-kien-untra/main/code)" | iex
+irm "https://raw.githubusercontent.com/anhduytan2000-netizen/check-su-kien-untra/main/code" |iex
