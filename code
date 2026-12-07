@@ -1,0 +1,96 @@
+#Requires -RunAsAdministrator
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+
+$SourceName = "Application Error"
+
+function Ensure-TestEventSource {
+    param([string]$Source)
+    try {
+        if (-not [System.Diagnostics.EventLog]::SourceExists($Source)) {
+            New-EventLog -LogName "Application" -Source $Source -ErrorAction Stop
+        }
+        return $true
+    }
+    catch {
+        Write-Warning "Khong the dang ky Event Source '$Source': $($_.Exception.Message)"
+        return $false
+    }
+}
+
+function Write-FakeCrashEvent {
+    param(
+        [string]$AppName = "test_app.exe",
+        [string]$ModuleName = "fake_module.dll",
+        [string]$AppPath = "C:\Temp\TestApp\test_app.exe",
+        [int]$EventId = 1000
+    )
+
+    if (-not (Ensure-TestEventSource -Source $SourceName)) {
+        return
+    }
+
+    $entryType = if ($EventId -eq 1000) {
+        [System.Diagnostics.EventLogEntryType]::Error
+    } else {
+        [System.Diagnostics.EventLogEntryType]::Warning
+    }
+
+    $message = @"
+Faulting application name: $AppName, version: 1.0.0.0, time stamp: 0x65a1b2c3
+Faulting module name: $ModuleName, version: 1.0.0.0, time stamp: 0x65a1b2c4
+Exception code: 0xc0000005
+Fault offset: 0x000000000001234a
+Faulting process id: 0x4321
+Faulting application path: $AppPath
+Faulting module path: C:\Temp\TestApp\$ModuleName
+Report Id: 99999999-8888-7777-6666-555555555555
+"@
+
+    Write-EventLog -LogName "Application" -Source $SourceName -EntryType $entryType -EventId $EventId -Message $message
+    Write-Host "[OK] Da ghi su kien gia lap -> App: $AppName | Thu pham: $ModuleName | ID: $EventId" -ForegroundColor Green
+}
+
+# Cho phep truyen bien tu ben ngoai truoc khi goi irm | iex
+$targetApp = if ($global:FakeAppName) { [string]$global:FakeAppName } else { "test_app.exe" }
+$targetMod = if ($global:FakeModuleName) { [string]$global:FakeModuleName } else { "fake_module.dll" }
+$targetPath = if ($global:FakeAppPath) { [string]$global:FakeAppPath } else { "C:\Temp\TestApp\$targetApp" }
+$targetId = if ($global:FakeEventId) { [int]$global:FakeEventId } else { 1000 }
+
+Write-Host "==========================================================" -ForegroundColor Cyan
+Write-Host "      TAO SU KIEN LOI GIA LAP (IRM | IEX READY)           " -ForegroundColor Yellow
+Write-Host "==========================================================" -ForegroundColor Cyan
+Write-Host "  [1] Tao loi Crash (ID 1000) mac dinh ($targetApp / $targetMod)"
+Write-Host "  [2] Tao loi Crash (ID 1000) cho explorer.exe"
+Write-Host "  [3] Tao loi Hang/Treo (ID 1002)"
+Write-Host "  [4] Nhap tay ten App va file thu pham"
+Write-Host "==========================================================" -ForegroundColor Cyan
+
+$choice = Read-Host "Chon che do (1-4, Enter = 1)"
+if ([string]::IsNullOrWhiteSpace($choice)) { $choice = "1" }
+
+switch ($choice.Trim()) {
+    "1" {
+        Write-FakeCrashEvent -AppName $targetApp -ModuleName $targetMod -AppPath $targetPath -EventId $targetId
+    }
+    "2" {
+        Write-FakeCrashEvent -AppName "explorer.exe" -ModuleName "shell32_fake.dll" -AppPath "C:\Windows\explorer.exe" -EventId 1000
+    }
+    "3" {
+        Write-FakeCrashEvent -AppName "hang_demo.exe" -ModuleName "ui_thread_lock.dll" -AppPath "C:\Temp\HangDemo\hang_demo.exe" -EventId 1002
+    }
+    "4" {
+        $app = Read-Host "Nhap ten App loi (vi du: brave.exe)"
+        $mod = Read-Host "Nhap ten file thu pham (vi du: broken.dll)"
+        $path = Read-Host "Nhap duong dan App (Enter de dung mac dinh)"
+        if ([string]::IsNullOrWhiteSpace($app)) { $app = "custom_app.exe" }
+        if ([string]::IsNullOrWhiteSpace($mod)) { $mod = "custom_fault.dll" }
+        if ([string]::IsNullOrWhiteSpace($path)) { $path = "C:\Temp\$app" }
+        Write-FakeCrashEvent -AppName $app.Trim() -ModuleName $mod.Trim() -AppPath $path.Trim() -EventId 1000
+    }
+    default {
+        Write-Host "Lua chon khong hop le!" -ForegroundColor Red
+    }
+}
+
+# Don bien tam de khong anh huong phien lam viec sau
+Remove-Variable -Name FakeAppName, FakeModuleName, FakeAppPath, FakeEventId -Scope Global -ErrorAction SilentlyContinue
